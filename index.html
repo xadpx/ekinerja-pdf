@@ -25,7 +25,7 @@
       </div>
       <input type="file" id="inFiles" accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,.pdf,.jpg,.jpeg,.png,.heic,.heif" multiple hidden>
       <input type="file" id="inCam" accept="image/*" capture="environment" hidden>
-      <p class="hint">PDF, JPG, PNG, HEIC. Tahan ☰ lalu geser untuk mengubah urutan halaman.</p>
+      <p class="hint">PDF, JPG, PNG, HEIC. Foto dikompres otomatis, halaman PDF tidak diubah. Tahan ☰ lalu geser untuk mengubah urutan.</p>
       <div id="msg" class="msg" hidden></div>
       <ul id="list"></ul>
       <p id="empty" class="empty">Belum ada file. Ketuk “Tambah file”.</p>
@@ -43,7 +43,7 @@
     </div>
     <div id="upStatus" class="msg" hidden></div>
     <button class="btn primary big" id="btnUp">UPLOAD KE DRIVE</button>
-    <button class="btn big" id="btnSave">SIMPAN PDF KE IPHONE</button>
+    <button class="btn big" id="btnSavePdf">SIMPAN PDF KE IPHONE</button>
     <button class="btn ghost big" id="btnNew">BUAT DOKUMEN BARU</button>
   </section>
 </main>
@@ -57,7 +57,7 @@
   <input type="text" id="fid" class="txt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ID atau tautan folder">
   <div id="setMsg" class="msg" hidden></div>
   <button class="btn" id="btnCheck">PERIKSA FOLDER</button>
-  <button class="btn primary" id="btnSave" disabled>SIMPAN FOLDER TUJUAN</button>
+  <button class="btn primary" id="btnSaveFolder" disabled>SIMPAN FOLDER TUJUAN</button>
   <button class="btn ghost" id="btnSetClose">TUTUP</button>
 </div></div>
 
