@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b2545">
 <title>E-Kinerja PDF</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header><div><h1>E-Kinerja PDF</h1><p>Gabungkan laporan dan foto kegiatan menjadi satu PDF</p></div><button id="btnSet" class="gear" aria-label="Pengaturan">⚙</button></header>
@@ -25,7 +25,7 @@
       </div>
       <input type="file" id="inFiles" accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,.pdf,.jpg,.jpeg,.png,.heic,.heif" multiple hidden>
       <input type="file" id="inCam" accept="image/*" capture="environment" hidden>
-      <p class="hint">PDF, JPG, PNG, HEIC. Foto dikompres otomatis, halaman PDF tidak diubah. Tahan ☰ lalu geser untuk mengubah urutan.</p>
+      <p class="hint">PDF, JPG, PNG, HEIC. Foto dikompres otomatis, halaman PDF tidak diubah. Foto kamera: judul Dokumentasi, maksimal 2 foto per halaman. Tahan ☰ lalu geser untuk mengubah urutan.</p>
       <div id="msg" class="msg" hidden></div>
       <ul id="list"></ul>
       <p id="empty" class="empty">Belum ada file. Ketuk “Tambah file”.</p>
@@ -47,6 +47,7 @@
     <button class="btn ghost big" id="btnNew">BUAT DOKUMEN BARU</button>
   </section>
 </main>
+<p class="ver">Versi <span id="ver">lama</span></p>
 
 <div id="sheet" class="sheet" hidden><div class="panel">
   <h2>Pengaturan folder tujuan</h2>
@@ -64,6 +65,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/heic2any/0.0.4/heic2any.min.js"></script>
-<script src="script.js"></script>
+<script src="script.js?v=7"></script>
 </body>
 </html>
