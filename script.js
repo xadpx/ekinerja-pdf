@@ -10,10 +10,17 @@ const CONFIG = {
   PREVIEW_MAX_PAGES: 30
 };
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const $ = s => document.querySelector(s);
+const REQUIRED = ['date','fname','btnAdd','btnCam','inFiles','inCam','list','empty','btnMerge','prog','bar','progTxt','msg','stepEdit','stepDone','rName','rInfo','preview','upStatus','btnUp','btnSavePdf','btnNew','destName','btnSet','sheet','setCur','pin','fid','setMsg','btnCheck','btnSaveFolder','btnSetClose'];
+const missing = REQUIRED.filter(id => !document.getElementById(id));
+if (missing.length) {
+  document.body.insertAdjacentHTML('afterbegin', '<div style="background:#b3261e;color:#fff;padding:12px 16px;font-size:14px">index.html tidak cocok dengan script.js (elemen hilang: ' + missing.join(', ') + '). Unggah ulang index.html terbaru ke GitHub, lalu muat ulang halaman.</div>');
+  throw new Error('Elemen hilang: ' + missing.join(', '));
+}
 const pad = n => String(n).padStart(2, '0');
 let items = [], uid = 0, pdfBlob = null, pdfName = '', pdfPages = 0, drag = null;
+let curDest = '', checked = null;
 
 /* ----- Tanggal & nama file ----- */
 function todayISO() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
@@ -257,17 +264,19 @@ render();
 
 /* ----- Komunikasi dengan Apps Script ----- */
 const urlOk = () => /^https:\/\/script\.google\.com\//.test(CONFIG.WEB_APP_URL);
-async function api(body) {
+async function api(body, ms = 120000) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
   let res;
   try {
     res = await fetch(CONFIG.WEB_APP_URL, {
-      method: 'POST', redirect: 'follow',
+      method: 'POST', redirect: 'follow', signal: ctl.signal,
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // tanpa preflight CORS
       body: JSON.stringify(Object.assign({ secret: CONFIG.SECRET }, body))
     });
   } catch (e) {
+    if (e.name === 'AbortError') throw new Error('Waktu habis menunggu server Apps Script. Periksa internet lalu coba lagi.');
     throw new Error('Tidak dapat terhubung ke server Apps Script (' + e.message + '). Periksa internet, URL /exec, akses Web App “Anyone”, dan izin skrip sudah disetujui.');
-  }
+  } finally { clearTimeout(timer); }
   if (!res.ok) throw new Error('Server membalas HTTP ' + res.status);
   let j; try { j = await res.json(); } catch { throw new Error('Balasan server tidak valid. Pastikan akses Web App “Anyone” dan URL berakhiran /exec.'); }
   if (!j.ok) throw new Error(j.error || 'Permintaan ditolak server');
@@ -275,7 +284,6 @@ async function api(body) {
 }
 
 /* ----- Folder tujuan & Pengaturan ----- */
-let curDest = '', checked = null;
 function setDest(name) {
   curDest = name || '';
   $('#destName').textContent = name || 'belum diatur / tidak dapat diakses';
@@ -283,7 +291,7 @@ function setDest(name) {
 }
 async function loadDest() {
   if (!urlOk()) { $('#destName').textContent = 'URL Web App belum diatur'; return; }
-  try { setDest((await api({ action: 'info' })).folder?.name); }
+  try { setDest((await api({ action: 'info' }, 20000)).folder?.name); }
   catch (e) { $('#destName').textContent = 'tidak dapat dimuat'; }
 }
 function setMsg(t, cls) { const m = $('#setMsg'); m.textContent = t; m.className = 'msg ' + (cls || ''); m.hidden = !t; }
