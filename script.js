@@ -12,9 +12,9 @@ const CONFIG = {
 
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const $ = s => document.querySelector(s);
-const APP_VERSION = '9';
+const APP_VERSION = '10';
 { const v = document.getElementById('ver'); if (v) v.textContent = APP_VERSION; }
-const REQUIRED = ['date','fname','btnAdd','btnDoc','docSheet','btnDocClose','btnCam','btnGal','inGal','inFiles','inCam','list','empty','btnMerge','prog','bar','progTxt','msg','stepEdit','stepDone','rName','rInfo','preview','upStatus','btnUp','btnSavePdf','btnNew','destName','btnSet','sheet','setCur','pin','fid','setMsg','btnCheck','btnSaveFolder','btnSetClose'];
+const REQUIRED = ['date','fname','btnAdd','btnDoc','inDoc','inFiles','list','empty','btnMerge','prog','bar','progTxt','msg','stepEdit','stepDone','rName','rInfo','preview','upStatus','btnUp','btnSavePdf','btnNew','destName','btnSet','sheet','setCur','pin','fid','setMsg','btnCheck','btnSaveFolder','btnSetClose'];
 const missing = REQUIRED.filter(id => !document.getElementById(id));
 if (missing.length) {
   document.body.insertAdjacentHTML('afterbegin', '<div style="background:#b3261e;color:#fff;padding:12px 16px;font-size:14px">index.html tidak cocok dengan script.js (elemen hilang: ' + missing.join(', ') + '). Unggah ulang index.html terbaru ke GitHub, lalu muat ulang halaman.</div>');
@@ -63,15 +63,9 @@ function addFiles(fileList, cam) {
   render();
 }
 $('#btnAdd').onclick = () => $('#inFiles').click();
-const closeDoc = () => { $('#docSheet').hidden = true; };
-$('#btnDoc').onclick = () => { $('#docSheet').hidden = false; };
-$('#btnDocClose').onclick = closeDoc;
-$('#docSheet').addEventListener('click', e => { if (e.target.id === 'docSheet') closeDoc(); });
-$('#btnCam').onclick = () => { closeDoc(); $('#inCam').click(); };
-$('#btnGal').onclick = () => { closeDoc(); $('#inGal').click(); };
+$('#btnDoc').onclick = () => $('#inDoc').click(); // iOS menampilkan pilihan: Pustaka Foto / Ambil Foto / Pilih File
 $('#inFiles').addEventListener('change', e => { addFiles([...e.target.files], false); e.target.value = ''; });
-$('#inCam').addEventListener('change', e => { addFiles([...e.target.files], true); e.target.value = ''; });
-$('#inGal').addEventListener('change', e => { addFiles([...e.target.files], true); e.target.value = ''; });
+$('#inDoc').addEventListener('change', e => { addFiles([...e.target.files], true); e.target.value = ''; });
 
 /* ----- Daftar & drag-and-drop sentuh ----- */
 function render(badId) {
