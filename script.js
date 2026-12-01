@@ -12,9 +12,9 @@ const CONFIG = {
 
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const $ = s => document.querySelector(s);
-const APP_VERSION = '7';
+const APP_VERSION = '8';
 { const v = document.getElementById('ver'); if (v) v.textContent = APP_VERSION; }
-const REQUIRED = ['date','fname','btnAdd','btnCam','inFiles','inCam','list','empty','btnMerge','prog','bar','progTxt','msg','stepEdit','stepDone','rName','rInfo','preview','upStatus','btnUp','btnSavePdf','btnNew','destName','btnSet','sheet','setCur','pin','fid','setMsg','btnCheck','btnSaveFolder','btnSetClose'];
+const REQUIRED = ['date','fname','btnAdd','btnCam','btnGal','inGal','inFiles','inCam','list','empty','btnMerge','prog','bar','progTxt','msg','stepEdit','stepDone','rName','rInfo','preview','upStatus','btnUp','btnSavePdf','btnNew','destName','btnSet','sheet','setCur','pin','fid','setMsg','btnCheck','btnSaveFolder','btnSetClose'];
 const missing = REQUIRED.filter(id => !document.getElementById(id));
 if (missing.length) {
   document.body.insertAdjacentHTML('afterbegin', '<div style="background:#b3261e;color:#fff;padding:12px 16px;font-size:14px">index.html tidak cocok dengan script.js (elemen hilang: ' + missing.join(', ') + '). Unggah ulang index.html terbaru ke GitHub, lalu muat ulang halaman.</div>');
@@ -64,8 +64,10 @@ function addFiles(fileList, cam) {
 }
 $('#btnAdd').onclick = () => $('#inFiles').click();
 $('#btnCam').onclick = () => $('#inCam').click();
+$('#btnGal').onclick = () => $('#inGal').click();
 $('#inFiles').addEventListener('change', e => { addFiles([...e.target.files], false); e.target.value = ''; });
 $('#inCam').addEventListener('change', e => { addFiles([...e.target.files], true); e.target.value = ''; });
+$('#inGal').addEventListener('change', e => { addFiles([...e.target.files], true); e.target.value = ''; });
 
 /* ----- Daftar & drag-and-drop sentuh ----- */
 function render(badId) {
@@ -73,11 +75,17 @@ function render(badId) {
   items.forEach(it => {
     const li = document.createElement('li');
     li.dataset.id = it.id; if (it.id === badId) li.className = 'bad';
-    li.innerHTML = '<span class="handle" title="Geser">☰</span><span class="ico"></span><div class="info"><div class="nm"></div><div class="tp"></div></div><button class="del" aria-label="Hapus">✕</button>';
+    li.innerHTML = '<span class="handle" title="Geser">☰</span><span class="ico"></span><div class="info"><div class="nm"></div><div class="tp"></div><button class="tag" hidden></button></div><button class="del" aria-label="Hapus">✕</button>';
     li.querySelector('.ico').textContent = it.kind === 'pdf' ? '📄' : '🖼️';
     li.querySelector('.nm').textContent = it.file.name;
     li.querySelector('.tp').textContent = LABEL[it.kind] + (it.cam ? ' · Judul: Dokumentasi' : '') + ' · ' + (it.file.size / 1048576).toFixed(2) + ' MB';
     li.querySelector('.del').onclick = () => { items = items.filter(x => x.id !== it.id); render(); };
+    const tg = li.querySelector('.tag'); // tandai foto sebagai dokumentasi (dari sumber mana pun)
+    if (it.kind !== 'pdf') {
+      tg.hidden = false; tg.className = 'tag' + (it.cam ? ' on' : '');
+      tg.textContent = it.cam ? '✓ Dokumentasi' : 'Jadikan dokumentasi';
+      tg.onclick = () => { it.cam = !it.cam; render(); };
+    }
     ul.appendChild(li);
   });
   $('#empty').hidden = items.length > 0;
