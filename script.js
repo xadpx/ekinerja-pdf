@@ -1,6 +1,6 @@
 /* ===== KONFIGURASI (ubah di sini) ===== */
 const CONFIG = {
-  WEB_APP_URL: 'https://script.google.com/macros/s/AKfycbwQ4hK486-VphngkjuRBtnNGzjBI1Yf5XKH4kmtGaK2F9lyZcoCGiXkpB9uq9iAjMaz/exec', // berakhiran /exec
+  WEB_APP_URL: 'PASTE_URL_WEB_APP_APPS_SCRIPT_DI_SINI', // berakhiran /exec
   SECRET: '',            // opsional; harus sama dengan SECRET di Code.gs
   IMG_MAX_PX: 1600,      // sisi terpanjang foto (piksel), cukup tajam untuk cetak A4
   IMG_QUALITY: 0.8,      // kualitas JPEG awal (0-1)
@@ -12,6 +12,8 @@ const CONFIG = {
 
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const $ = s => document.querySelector(s);
+const APP_VERSION = '7';
+{ const v = document.getElementById('ver'); if (v) v.textContent = APP_VERSION; }
 const REQUIRED = ['date','fname','btnAdd','btnCam','inFiles','inCam','list','empty','btnMerge','prog','bar','progTxt','msg','stepEdit','stepDone','rName','rInfo','preview','upStatus','btnUp','btnSavePdf','btnNew','destName','btnSet','sheet','setCur','pin','fid','setMsg','btnCheck','btnSaveFolder','btnSetClose'];
 const missing = REQUIRED.filter(id => !document.getElementById(id));
 if (missing.length) {
@@ -153,27 +155,50 @@ $('#btnMerge').onclick = async () => {
   $('#btnMerge').disabled = true; showMsg('');
   let cur = null;
   try {
-    const out = await PDFDocument.create(), n = items.length;
+    const out = await PDFDocument.create();
     const font = await out.embedFont(PDFLib.StandardFonts.HelveticaBold);
+    const M = 24, TB = 44, GAP = 16; // margin, ruang judul, jarak antar foto
+    const place = (pg, im, x, y, cw, ch) => { // foto proporsional, tidak terpotong, di tengah kotak
+      const sc = Math.min(cw / im.w, ch / im.h), dw = im.w * sc, dh = im.h * sc;
+      pg.drawImage(im.img, { x: x + (cw - dw) / 2, y: y + (ch - dh) / 2, width: dw, height: dh });
+    };
+    const addTitle = (pg, PH, PW) => {
+      const T = 'Dokumentasi', tw = font.widthOfTextAtSize(T, 18);
+      pg.drawText(T, { x: (PW - tw) / 2, y: PH - M - 18, size: 18, font, color: PDFLib.rgb(0.043, 0.145, 0.275) });
+    };
+    // Foto kamera yang berurutan dikelompokkan: maksimal 2 foto per halaman Dokumentasi
+    const units = [];
+    for (let k = 0; k < items.length; k++) {
+      if (items[k].cam && items[k + 1] && items[k + 1].cam) { units.push([items[k], items[k + 1]]); k++; }
+      else units.push([items[k]]);
+    }
+    const n = units.length;
     for (let k = 0; k < n; k++) {
-      cur = items[k];
-      setProg(k / n, `Memproses ${k + 1} dari ${n}: ${cur.file.name}`); await tick();
+      const u = units[k]; cur = u[0];
+      setProg(k / n, `Memproses ${k + 1} dari ${n}: ${u.map(x => x.file.name).join(' + ')}`); await tick();
       if (cur.kind === 'pdf') {
         const src = await PDFDocument.load(await cur.file.arrayBuffer(), { ignoreEncryption: true });
         const pages = await out.copyPages(src, src.getPageIndices());
         pages.forEach(p => out.addPage(p));
-      } else {
-        const { bytes, w, h } = await prepImage(cur.file, cur.kind);
-        const img = await out.embedJpg(bytes);
-        const land = w > h, PW = land ? 841.89 : 595.28, PH = land ? 595.28 : 841.89, M = 24;
-        const TB = cur.cam ? 44 : 0, areaH = PH - 2 * M - TB; // ruang judul untuk foto dari kamera
-        const sc = Math.min((PW - 2 * M) / w, areaH / h), dw = w * sc, dh = h * sc;
+        continue;
+      }
+      const ims = [];
+      for (const it of u) {
+        cur = it;
+        const { bytes, w, h } = await prepImage(it.file, it.kind);
+        ims.push({ img: await out.embedJpg(bytes), w, h });
+      }
+      if (u.length === 2) { // halaman Dokumentasi berisi 2 foto (atas dan bawah)
+        const PW = 595.28, PH = 841.89, areaH = PH - 2 * M - TB, cellH = (areaH - GAP) / 2, cw = PW - 2 * M;
         const pg = out.addPage([PW, PH]);
-        pg.drawImage(img, { x: (PW - dw) / 2, y: M + (areaH - dh) / 2, width: dw, height: dh });
-        if (cur.cam) {
-          const T = 'Dokumentasi', tw = font.widthOfTextAtSize(T, 18);
-          pg.drawText(T, { x: (PW - tw) / 2, y: PH - M - 18, size: 18, font, color: PDFLib.rgb(0.043, 0.145, 0.275) });
-        }
+        place(pg, ims[0], M, M + cellH + GAP, cw, cellH);
+        place(pg, ims[1], M, M, cw, cellH);
+        addTitle(pg, PH, PW);
+      } else {
+        const im = ims[0], land = im.w > im.h, PW = land ? 841.89 : 595.28, PH = land ? 595.28 : 841.89;
+        const t = cur.cam ? TB : 0, pg = out.addPage([PW, PH]);
+        place(pg, im, M, M, PW - 2 * M, PH - 2 * M - t);
+        if (cur.cam) addTitle(pg, PH, PW);
       }
     }
     cur = null;
