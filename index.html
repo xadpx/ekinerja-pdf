@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2545">
+<title>E-Kinerja PDF</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div><h1>E-Kinerja PDF</h1><p>Gabungkan laporan dan foto kegiatan menjadi satu PDF</p></div><button id="btnSet" class="gear" aria-label="Pengaturan">⚙</button></header>
+<main>
+  <div class="dest">📁 Folder tujuan: <b id="destName">memuat…</b></div>
+  <section id="stepEdit">
+    <div class="card">
+      <label for="date">Tanggal laporan</label>
+      <input type="date" id="date">
+      <div class="fname" id="fname"></div>
+    </div>
+
+    <div class="card">
+      <div class="btnrow">
+        <button class="btn primary" id="btnAdd">＋ Tambah file</button>
+        <button class="btn" id="btnCam">📷 Kamera</button>
+      </div>
+      <input type="file" id="inFiles" accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,.pdf,.jpg,.jpeg,.png,.heic,.heif" multiple hidden>
+      <input type="file" id="inCam" accept="image/*" capture="environment" hidden>
+      <p class="hint">PDF, JPG, PNG, HEIC. Tahan ☰ lalu geser untuk mengubah urutan halaman.</p>
+      <div id="msg" class="msg" hidden></div>
+      <ul id="list"></ul>
+      <p id="empty" class="empty">Belum ada file. Ketuk “Tambah file”.</p>
+    </div>
+
+    <button class="btn primary big" id="btnMerge" disabled>GABUNGKAN PDF</button>
+    <div id="prog" class="prog" hidden><div class="bar"><i id="bar"></i></div><span id="progTxt"></span></div>
+  </section>
+
+  <section id="stepDone" hidden>
+    <div class="card">
+      <div class="fname" id="rName"></div>
+      <div class="hint" id="rInfo"></div>
+      <div id="preview"></div>
+    </div>
+    <div id="upStatus" class="msg" hidden></div>
+    <button class="btn primary big" id="btnUp">UPLOAD KE DRIVE</button>
+    <button class="btn big" id="btnSave">SIMPAN PDF KE IPHONE</button>
+    <button class="btn ghost big" id="btnNew">BUAT DOKUMEN BARU</button>
+  </section>
+</main>
+
+<div id="sheet" class="sheet" hidden><div class="panel">
+  <h2>Pengaturan folder tujuan</h2>
+  <p class="hint">Khusus pemilik aplikasi. Folder aktif: <b id="setCur">-</b></p>
+  <label for="pin">PIN pemilik</label>
+  <input type="password" id="pin" class="txt" autocomplete="off">
+  <label for="fid">Folder ID Google Drive baru</label>
+  <input type="text" id="fid" class="txt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ID atau tautan folder">
+  <div id="setMsg" class="msg" hidden></div>
+  <button class="btn" id="btnCheck">PERIKSA FOLDER</button>
+  <button class="btn primary" id="btnSave" disabled>SIMPAN FOLDER TUJUAN</button>
+  <button class="btn ghost" id="btnSetClose">TUTUP</button>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/heic2any/0.0.4/heic2any.min.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
