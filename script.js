@@ -1,6 +1,6 @@
 /* ===== KONFIGURASI (ubah di sini) ===== */
 const CONFIG = {
-  WEB_APP_URL: 'PASTE_URL_WEB_APP_APPS_SCRIPT_DI_SINI', // berakhiran /exec
+  WEB_APP_URL: 'https://script.google.com/macros/s/AKfycbwQ4hK486-VphngkjuRBtnNGzjBI1Yf5XKH4kmtGaK2F9lyZcoCGiXkpB9uq9iAjMaz/exec', // berakhiran /exec
   SECRET: '',            // opsional; harus sama dengan SECRET di Code.gs
   IMG_MAX_PX: 1600,      // sisi terpanjang foto (piksel), cukup tajam untuk cetak A4
   IMG_QUALITY: 0.8,      // kualitas JPEG awal (0-1)
