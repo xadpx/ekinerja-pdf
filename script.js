@@ -2,8 +2,11 @@
 const CONFIG = {
   WEB_APP_URL: 'https://script.google.com/macros/s/AKfycbwQ4hK486-VphngkjuRBtnNGzjBI1Yf5XKH4kmtGaK2F9lyZcoCGiXkpB9uq9iAjMaz/exec', // berakhiran /exec
   SECRET: '',            // opsional; harus sama dengan SECRET di Code.gs
-  IMG_MAX_PX: 1800,      // sisi terpanjang foto (piksel)
-  IMG_QUALITY: 0.85,     // kualitas JPEG 0-1
+  IMG_MAX_PX: 1600,      // sisi terpanjang foto (piksel), cukup tajam untuk cetak A4
+  IMG_QUALITY: 0.8,      // kualitas JPEG awal (0-1)
+  IMG_TARGET_KB: 300,    // target ukuran per foto; kompresi diperkuat otomatis bila lebih besar
+  IMG_MIN_QUALITY: 0.55, // batas terendah kualitas JPEG
+  IMG_MIN_PX: 1100,      // batas terkecil sisi terpanjang
   PREVIEW_MAX_PAGES: 30
 };
 
@@ -19,7 +22,13 @@ function currentName() {
   return `${d}-${m}-${y}_EKINERJA.pdf`;
 }
 $('#date').value = todayISO();
-$('#date').addEventListener('change', () => $('#fname').textContent = currentName());
+let dateTouched = false;
+$('#date').addEventListener('change', () => { dateTouched = true; $('#fname').textContent = currentName(); });
+// Jika aplikasi dibiarkan terbuka sampai ganti hari, segarkan tanggal (kecuali sudah diubah manual)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || dateTouched || !$('#stepDone').hidden) return;
+  if ($('#date').value !== todayISO()) { $('#date').value = todayISO(); $('#fname').textContent = currentName(); }
+});
 $('#fname').textContent = currentName();
 
 /* ----- Tambah file ----- */
@@ -34,19 +43,20 @@ function kindOf(f) {
 const LABEL = { pdf: 'PDF', jpg: 'Foto JPG', png: 'Foto PNG', heic: 'Foto HEIC' };
 function showMsg(t, cls) { const m = $('#msg'); m.textContent = t; m.className = 'msg ' + (cls || ''); m.hidden = !t; }
 
-function addFiles(fileList) {
+function addFiles(fileList, cam) {
   const rejected = [];
   for (const f of fileList) {
     const k = kindOf(f);
     if (!k) { rejected.push(f.name); continue; }
-    items.push({ id: ++uid, file: f, kind: k });
+    items.push({ id: ++uid, file: f, kind: k, cam: !!cam && k !== 'pdf' });
   }
   showMsg(rejected.length ? 'Format tidak didukung: ' + rejected.join(', ') : '', 'err');
   render();
 }
 $('#btnAdd').onclick = () => $('#inFiles').click();
 $('#btnCam').onclick = () => $('#inCam').click();
-['#inFiles', '#inCam'].forEach(s => $(s).addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; }));
+$('#inFiles').addEventListener('change', e => { addFiles([...e.target.files], false); e.target.value = ''; });
+$('#inCam').addEventListener('change', e => { addFiles([...e.target.files], true); e.target.value = ''; });
 
 /* ----- Daftar & drag-and-drop sentuh ----- */
 function render(badId) {
@@ -57,7 +67,7 @@ function render(badId) {
     li.innerHTML = '<span class="handle" title="Geser">☰</span><span class="ico"></span><div class="info"><div class="nm"></div><div class="tp"></div></div><button class="del" aria-label="Hapus">✕</button>';
     li.querySelector('.ico').textContent = it.kind === 'pdf' ? '📄' : '🖼️';
     li.querySelector('.nm').textContent = it.file.name;
-    li.querySelector('.tp').textContent = LABEL[it.kind] + ' · ' + (it.file.size / 1048576).toFixed(2) + ' MB';
+    li.querySelector('.tp').textContent = LABEL[it.kind] + (it.cam ? ' · Judul: Dokumentasi' : '') + ' · ' + (it.file.size / 1048576).toFixed(2) + ' MB';
     li.querySelector('.del').onclick = () => { items = items.filter(x => x.id !== it.id); render(); };
     ul.appendChild(li);
   });
@@ -109,14 +119,25 @@ async function prepImage(file, kind) {
   const { i, u } = await loadImg(blob);
   const w0 = i.naturalWidth, h0 = i.naturalHeight;
   if (!w0 || !h0) { URL.revokeObjectURL(u); throw new Error('Gambar tidak valid'); }
-  const s = Math.min(1, CONFIG.IMG_MAX_PX / Math.max(w0, h0));
-  const c = document.createElement('canvas'); c.width = Math.round(w0 * s); c.height = Math.round(h0 * s);
-  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-  ctx.drawImage(i, 0, 0, c.width, c.height);
-  URL.revokeObjectURL(u);
-  const out = await new Promise(r => c.toBlob(r, 'image/jpeg', CONFIG.IMG_QUALITY));
-  const w = c.width, h = c.height; c.width = c.height = 0;
-  if (!out) throw new Error('Gagal memproses gambar');
+  // PNG (sering berisi teks/tangkapan layar) diberi batas lebih longgar agar tetap terbaca
+  const P = kind === 'png' ? { kb: CONFIG.IMG_TARGET_KB * 2, q: 0.7, px: 1400 }
+                           : { kb: CONFIG.IMG_TARGET_KB, q: CONFIG.IMG_MIN_QUALITY, px: CONFIG.IMG_MIN_PX };
+  let px = Math.min(CONFIG.IMG_MAX_PX, Math.max(w0, h0)), q = CONFIG.IMG_QUALITY, out, w, h;
+  const c = document.createElement('canvas'), ctx = c.getContext('2d');
+  try {
+    for (;;) { // kompres bertahap: turunkan kualitas dulu, lalu ukuran, sampai di bawah target
+      const sc = px / Math.max(w0, h0);
+      w = Math.max(1, Math.round(w0 * sc)); h = Math.max(1, Math.round(h0 * sc));
+      c.width = w; c.height = h;
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(i, 0, 0, w, h);
+      out = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+      if (!out) throw new Error('Gagal memproses gambar');
+      if (out.size <= P.kb * 1024) break;
+      if (q - 0.1 >= P.q - 0.001) q = Math.round((q - 0.1) * 100) / 100;
+      else if (px * 0.85 >= P.px) { px = Math.round(px * 0.85); q = 0.75; }
+      else break;
+    }
+  } finally { URL.revokeObjectURL(u); c.width = c.height = 0; }
   return { bytes: await out.arrayBuffer(), w, h };
 }
 
@@ -126,6 +147,7 @@ $('#btnMerge').onclick = async () => {
   let cur = null;
   try {
     const out = await PDFDocument.create(), n = items.length;
+    const font = await out.embedFont(PDFLib.StandardFonts.HelveticaBold);
     for (let k = 0; k < n; k++) {
       cur = items[k];
       setProg(k / n, `Memproses ${k + 1} dari ${n}: ${cur.file.name}`); await tick();
@@ -137,8 +159,14 @@ $('#btnMerge').onclick = async () => {
         const { bytes, w, h } = await prepImage(cur.file, cur.kind);
         const img = await out.embedJpg(bytes);
         const land = w > h, PW = land ? 841.89 : 595.28, PH = land ? 595.28 : 841.89, M = 24;
-        const sc = Math.min((PW - 2 * M) / w, (PH - 2 * M) / h), dw = w * sc, dh = h * sc;
-        out.addPage([PW, PH]).drawImage(img, { x: (PW - dw) / 2, y: (PH - dh) / 2, width: dw, height: dh });
+        const TB = cur.cam ? 44 : 0, areaH = PH - 2 * M - TB; // ruang judul untuk foto dari kamera
+        const sc = Math.min((PW - 2 * M) / w, areaH / h), dw = w * sc, dh = h * sc;
+        const pg = out.addPage([PW, PH]);
+        pg.drawImage(img, { x: (PW - dw) / 2, y: M + (areaH - dh) / 2, width: dw, height: dh });
+        if (cur.cam) {
+          const T = 'Dokumentasi', tw = font.widthOfTextAtSize(T, 18);
+          pg.drawText(T, { x: (PW - tw) / 2, y: PH - M - 18, size: 18, font, color: PDFLib.rgb(0.043, 0.145, 0.275) });
+        }
       }
     }
     cur = null;
@@ -208,7 +236,7 @@ $('#btnUp').onclick = async () => {
 };
 
 /* ----- Simpan ke iPhone ----- */
-$('#btnSave').onclick = async () => {
+$('#btnSavePdf').onclick = async () => {
   const file = new File([pdfBlob], pdfName, { type: 'application/pdf' });
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: pdfName }); return; }
@@ -222,7 +250,7 @@ $('#btnSave').onclick = async () => {
 $('#btnNew').onclick = () => {
   if (!confirm('Mulai dokumen baru? Daftar file saat ini akan dikosongkan (file asli di perangkat tidak dihapus).')) return;
   items = []; pdfBlob = null; $('#preview').innerHTML = ''; $('#btnUp').textContent = 'UPLOAD KE DRIVE';
-  $('#date').value = todayISO(); $('#fname').textContent = currentName(); showMsg('');
+  $('#date').value = todayISO(); dateTouched = false; $('#fname').textContent = currentName(); showMsg('');
   $('#stepDone').hidden = true; $('#stepEdit').hidden = false; render(); scrollTo(0, 0);
 };
 render();
@@ -230,11 +258,16 @@ render();
 /* ----- Komunikasi dengan Apps Script ----- */
 const urlOk = () => /^https:\/\/script\.google\.com\//.test(CONFIG.WEB_APP_URL);
 async function api(body) {
-  const res = await fetch(CONFIG.WEB_APP_URL, {
-    method: 'POST', redirect: 'follow',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // tanpa preflight CORS
-    body: JSON.stringify(Object.assign({ secret: CONFIG.SECRET }, body))
-  });
+  let res;
+  try {
+    res = await fetch(CONFIG.WEB_APP_URL, {
+      method: 'POST', redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // tanpa preflight CORS
+      body: JSON.stringify(Object.assign({ secret: CONFIG.SECRET }, body))
+    });
+  } catch (e) {
+    throw new Error('Tidak dapat terhubung ke server Apps Script (' + e.message + '). Periksa internet, URL /exec, akses Web App “Anyone”, dan izin skrip sudah disetujui.');
+  }
   if (!res.ok) throw new Error('Server membalas HTTP ' + res.status);
   let j; try { j = await res.json(); } catch { throw new Error('Balasan server tidak valid. Pastikan akses Web App “Anyone” dan URL berakhiran /exec.'); }
   if (!j.ok) throw new Error(j.error || 'Permintaan ditolak server');
@@ -254,32 +287,32 @@ async function loadDest() {
   catch (e) { $('#destName').textContent = 'tidak dapat dimuat'; }
 }
 function setMsg(t, cls) { const m = $('#setMsg'); m.textContent = t; m.className = 'msg ' + (cls || ''); m.hidden = !t; }
-function closeSheet() { $('#sheet').hidden = true; $('#pin').value = ''; $('#fid').value = ''; checked = null; $('#btnSave').disabled = true; setMsg(''); }
+function closeSheet() { $('#sheet').hidden = true; $('#pin').value = ''; $('#fid').value = ''; checked = null; $('#btnSaveFolder').disabled = true; setMsg(''); }
 $('#btnSet').onclick = () => { setMsg(''); $('#setCur').textContent = curDest || '-'; $('#sheet').hidden = false; };
 $('#btnSetClose').onclick = closeSheet;
-$('#fid').addEventListener('input', () => { checked = null; $('#btnSave').disabled = true; });
+$('#fid').addEventListener('input', () => { checked = null; $('#btnSaveFolder').disabled = true; $('#btnSaveFolder').textContent = 'SIMPAN FOLDER TUJUAN'; });
 
 $('#btnCheck').onclick = async () => {
   if (!urlOk()) return setMsg('URL Web App belum diatur di script.js', 'err');
-  const btn = $('#btnCheck'); btn.disabled = true; setMsg('Memeriksa folder…'); $('#btnSave').disabled = true;
+  const btn = $('#btnCheck'); btn.disabled = true; setMsg('Memeriksa folder…'); $('#btnSaveFolder').disabled = true;
   try {
     const j = await api({ action: 'check', pin: $('#pin').value, folderId: $('#fid').value });
     checked = { input: $('#fid').value, name: j.folder.name, parent: j.folder.parent };
     setMsg(`Folder valid: ${j.folder.name}${j.folder.parent ? ' (di dalam ' + j.folder.parent + ')' : ''}. Akses tulis tersedia.`, 'ok');
-    $('#btnSave').disabled = false;
+    $('#btnSaveFolder').disabled = false;
   } catch (e) { checked = null; setMsg(e.message, 'err'); }
   finally { btn.disabled = false; }
 };
 
-$('#btnSave').onclick = async () => {
+$('#btnSaveFolder').onclick = async () => {
   if (!checked) return;
   const loc = checked.name + (checked.parent ? ' (di dalam ' + checked.parent + ')' : '');
   if (!confirm(`Ganti folder tujuan upload?\n\nDari: ${curDest || '-'}\nKe: ${loc}\n\nHanya berlaku untuk upload berikutnya. File lama tidak dipindahkan.`)) return;
-  const btn = $('#btnSave'); btn.disabled = true; setMsg('Menyimpan…');
+  const btn = $('#btnSaveFolder'); btn.disabled = true; setMsg('Menyimpan…');
   try {
     const j = await api({ action: 'set', pin: $('#pin').value, folderId: checked.input });
     setDest(j.folder.name); $('#fid').value = ''; checked = null;
-    setMsg('Folder tujuan diganti ke: ' + j.folder.name, 'ok');
+    setMsg('Folder tujuan diganti ke: ' + j.folder.name, 'ok'); btn.textContent = 'TERSIMPAN ✓';
   } catch (e) { setMsg(e.message, 'err'); btn.disabled = false; }
 };
 loadDest();
