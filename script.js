@@ -1,0 +1,285 @@
+/* ===== KONFIGURASI (ubah di sini) ===== */
+const CONFIG = {
+  WEB_APP_URL: 'https://script.google.com/macros/s/AKfycbwQ4hK486-VphngkjuRBtnNGzjBI1Yf5XKH4kmtGaK2F9lyZcoCGiXkpB9uq9iAjMaz/exec', // berakhiran /exec
+  SECRET: '',            // opsional; harus sama dengan SECRET di Code.gs
+  IMG_MAX_PX: 1800,      // sisi terpanjang foto (piksel)
+  IMG_QUALITY: 0.85,     // kualitas JPEG 0-1
+  PREVIEW_MAX_PAGES: 30
+};
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2, '0');
+let items = [], uid = 0, pdfBlob = null, pdfName = '', pdfPages = 0, drag = null;
+
+/* ----- Tanggal & nama file ----- */
+function todayISO() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function currentName() {
+  const [y, m, d] = ($('#date').value || todayISO()).split('-');
+  return `${d}-${m}-${y}_EKINERJA.pdf`;
+}
+$('#date').value = todayISO();
+$('#date').addEventListener('change', () => $('#fname').textContent = currentName());
+$('#fname').textContent = currentName();
+
+/* ----- Tambah file ----- */
+function kindOf(f) {
+  const n = f.name.toLowerCase(), t = (f.type || '').toLowerCase();
+  if (t === 'application/pdf' || n.endsWith('.pdf')) return 'pdf';
+  if (/\.(heic|heif)$/.test(n) || /hei[cf]/.test(t)) return 'heic';
+  if (/\.png$/.test(n) || t === 'image/png') return 'png';
+  if (/\.jpe?g$/.test(n) || t === 'image/jpeg') return 'jpg';
+  return null;
+}
+const LABEL = { pdf: 'PDF', jpg: 'Foto JPG', png: 'Foto PNG', heic: 'Foto HEIC' };
+function showMsg(t, cls) { const m = $('#msg'); m.textContent = t; m.className = 'msg ' + (cls || ''); m.hidden = !t; }
+
+function addFiles(fileList) {
+  const rejected = [];
+  for (const f of fileList) {
+    const k = kindOf(f);
+    if (!k) { rejected.push(f.name); continue; }
+    items.push({ id: ++uid, file: f, kind: k });
+  }
+  showMsg(rejected.length ? 'Format tidak didukung: ' + rejected.join(', ') : '', 'err');
+  render();
+}
+$('#btnAdd').onclick = () => $('#inFiles').click();
+$('#btnCam').onclick = () => $('#inCam').click();
+['#inFiles', '#inCam'].forEach(s => $(s).addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; }));
+
+/* ----- Daftar & drag-and-drop sentuh ----- */
+function render(badId) {
+  const ul = $('#list'); ul.innerHTML = '';
+  items.forEach(it => {
+    const li = document.createElement('li');
+    li.dataset.id = it.id; if (it.id === badId) li.className = 'bad';
+    li.innerHTML = '<span class="handle" title="Geser">☰</span><span class="ico"></span><div class="info"><div class="nm"></div><div class="tp"></div></div><button class="del" aria-label="Hapus">✕</button>';
+    li.querySelector('.ico').textContent = it.kind === 'pdf' ? '📄' : '🖼️';
+    li.querySelector('.nm').textContent = it.file.name;
+    li.querySelector('.tp').textContent = LABEL[it.kind] + ' · ' + (it.file.size / 1048576).toFixed(2) + ' MB';
+    li.querySelector('.del').onclick = () => { items = items.filter(x => x.id !== it.id); render(); };
+    ul.appendChild(li);
+  });
+  $('#empty').hidden = items.length > 0;
+  $('#btnMerge').disabled = items.length === 0;
+}
+const list = $('#list');
+list.addEventListener('pointerdown', e => {
+  const h = e.target.closest('.handle'); if (!h) return;
+  drag = h.closest('li'); drag.classList.add('drag'); h.setPointerCapture(e.pointerId); e.preventDefault();
+});
+list.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('#list > li');
+  if (el && el !== drag) {
+    const r = el.getBoundingClientRect();
+    list.insertBefore(drag, e.clientY < r.top + r.height / 2 ? el : el.nextSibling);
+  }
+  if (e.clientY < 90) window.scrollBy(0, -12); else if (e.clientY > innerHeight - 90) window.scrollBy(0, 12);
+});
+function endDrag() {
+  if (!drag) return;
+  drag.classList.remove('drag'); drag = null;
+  items = [...list.children].map(li => items.find(x => x.id == li.dataset.id));
+  render();
+}
+list.addEventListener('pointerup', endDrag);
+list.addEventListener('pointercancel', endDrag);
+
+/* ----- Penggabungan ----- */
+const tick = () => new Promise(r => setTimeout(r, 30));
+function setProg(p, t) { $('#prog').hidden = false; $('#bar').style.width = Math.round(p * 100) + '%'; $('#progTxt').textContent = t; }
+
+function loadImg(blob) {
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(blob), i = new Image();
+    i.onload = () => res({ i, u });
+    i.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Gambar rusak atau tidak dapat dibaca')); };
+    i.src = u;
+  });
+}
+async function prepImage(file, kind) {
+  let blob = file;
+  if (kind === 'heic') {
+    if (typeof heic2any === 'undefined') throw new Error('Konverter HEIC tidak termuat');
+    const r = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+    blob = Array.isArray(r) ? r[0] : r;
+  }
+  const { i, u } = await loadImg(blob);
+  const w0 = i.naturalWidth, h0 = i.naturalHeight;
+  if (!w0 || !h0) { URL.revokeObjectURL(u); throw new Error('Gambar tidak valid'); }
+  const s = Math.min(1, CONFIG.IMG_MAX_PX / Math.max(w0, h0));
+  const c = document.createElement('canvas'); c.width = Math.round(w0 * s); c.height = Math.round(h0 * s);
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(i, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(u);
+  const out = await new Promise(r => c.toBlob(r, 'image/jpeg', CONFIG.IMG_QUALITY));
+  const w = c.width, h = c.height; c.width = c.height = 0;
+  if (!out) throw new Error('Gagal memproses gambar');
+  return { bytes: await out.arrayBuffer(), w, h };
+}
+
+$('#btnMerge').onclick = async () => {
+  const { PDFDocument } = PDFLib;
+  $('#btnMerge').disabled = true; showMsg('');
+  let cur = null;
+  try {
+    const out = await PDFDocument.create(), n = items.length;
+    for (let k = 0; k < n; k++) {
+      cur = items[k];
+      setProg(k / n, `Memproses ${k + 1} dari ${n}: ${cur.file.name}`); await tick();
+      if (cur.kind === 'pdf') {
+        const src = await PDFDocument.load(await cur.file.arrayBuffer(), { ignoreEncryption: true });
+        const pages = await out.copyPages(src, src.getPageIndices());
+        pages.forEach(p => out.addPage(p));
+      } else {
+        const { bytes, w, h } = await prepImage(cur.file, cur.kind);
+        const img = await out.embedJpg(bytes);
+        const land = w > h, PW = land ? 841.89 : 595.28, PH = land ? 595.28 : 841.89, M = 24;
+        const sc = Math.min((PW - 2 * M) / w, (PH - 2 * M) / h), dw = w * sc, dh = h * sc;
+        out.addPage([PW, PH]).drawImage(img, { x: (PW - dw) / 2, y: (PH - dh) / 2, width: dw, height: dh });
+      }
+    }
+    cur = null;
+    setProg(0.95, 'Menyimpan PDF…'); await tick();
+    const bytes = await out.save();
+    pdfBlob = new Blob([bytes], { type: 'application/pdf' });
+    pdfName = currentName(); pdfPages = out.getPageCount();
+    setProg(1, 'Selesai');
+    await showResult();
+  } catch (err) {
+    console.error(err);
+    showMsg(`Gagal memproses${cur ? ` “${cur.file.name}”` : ''}: ${err.message}. Hapus atau ganti file tersebut, lalu coba lagi.`, 'err');
+    render(cur && cur.id);
+  } finally { $('#btnMerge').disabled = items.length === 0; $('#prog').hidden = true; }
+};
+
+/* ----- Hasil & pratinjau ----- */
+async function showResult() {
+  $('#stepEdit').hidden = true; $('#stepDone').hidden = false; scrollTo(0, 0);
+  $('#rName').textContent = pdfName;
+  $('#rInfo').textContent = `${pdfPages} halaman · ${(pdfBlob.size / 1048576).toFixed(2)} MB`;
+  setUp('');
+  const box = $('#preview'); box.innerHTML = '';
+  try {
+    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await pdfBlob.arrayBuffer()) }).promise;
+    const cnt = Math.min(doc.numPages, CONFIG.PREVIEW_MAX_PAGES);
+    for (let p = 1; p <= cnt; p++) {
+      const page = await doc.getPage(p);
+      const base = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: Math.min(2, (box.clientWidth * 1.5) / base.width) });
+      const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+      box.appendChild(c);
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      page.cleanup();
+    }
+    if (doc.numPages > cnt) box.insertAdjacentHTML('beforeend', `<p class="hint">Pratinjau menampilkan ${cnt} halaman pertama dari ${doc.numPages}.</p>`);
+    doc.destroy();
+  } catch (e) { box.innerHTML = '<p class="hint">Pratinjau tidak tersedia, tetapi PDF sudah dibuat.</p>'; }
+}
+
+/* ----- Upload ke Google Drive ----- */
+function setUp(html, cls) { const m = $('#upStatus'); m.innerHTML = html; m.className = 'msg ' + (cls || ''); m.hidden = !html; }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function toBase64(blob) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1]);
+    r.onerror = () => rej(new Error('Gagal membaca PDF'));
+    r.readAsDataURL(blob);
+  });
+}
+$('#btnUp').onclick = async () => {
+  const btn = $('#btnUp');
+  if (!/^https:\/\/script\.google\.com\//.test(CONFIG.WEB_APP_URL)) {
+    setUp('URL Web App belum diatur di script.js (CONFIG.WEB_APP_URL).', 'err'); return;
+  }
+  btn.disabled = true; btn.textContent = 'MENGUNGGAH…'; setUp('Mengunggah ke Google Drive, mohon tunggu…');
+  try {
+    const data = await toBase64(pdfBlob);
+    const j = await api({ filename: pdfName, data });
+    setUp(`✅ Berhasil diunggah.<br>Nama file: <b>${esc(j.name)}</b><br>Folder: ${esc(j.folder)}<br><a href="${esc(j.url)}" target="_blank" rel="noopener">Buka di Google Drive</a>`, 'ok');
+    btn.textContent = 'UPLOAD ULANG'; setDest(j.folder);
+  } catch (err) {
+    setUp('❌ Upload gagal: ' + esc(err.message), 'err');
+    btn.textContent = 'COBA LAGI';
+  } finally { btn.disabled = false; }
+};
+
+/* ----- Simpan ke iPhone ----- */
+$('#btnSave').onclick = async () => {
+  const file = new File([pdfBlob], pdfName, { type: 'application/pdf' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: pdfName }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const u = URL.createObjectURL(pdfBlob), a = document.createElement('a');
+  a.href = u; a.download = pdfName; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+};
+
+/* ----- Dokumen baru ----- */
+$('#btnNew').onclick = () => {
+  if (!confirm('Mulai dokumen baru? Daftar file saat ini akan dikosongkan (file asli di perangkat tidak dihapus).')) return;
+  items = []; pdfBlob = null; $('#preview').innerHTML = ''; $('#btnUp').textContent = 'UPLOAD KE DRIVE';
+  $('#date').value = todayISO(); $('#fname').textContent = currentName(); showMsg('');
+  $('#stepDone').hidden = true; $('#stepEdit').hidden = false; render(); scrollTo(0, 0);
+};
+render();
+
+/* ----- Komunikasi dengan Apps Script ----- */
+const urlOk = () => /^https:\/\/script\.google\.com\//.test(CONFIG.WEB_APP_URL);
+async function api(body) {
+  const res = await fetch(CONFIG.WEB_APP_URL, {
+    method: 'POST', redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // tanpa preflight CORS
+    body: JSON.stringify(Object.assign({ secret: CONFIG.SECRET }, body))
+  });
+  if (!res.ok) throw new Error('Server membalas HTTP ' + res.status);
+  let j; try { j = await res.json(); } catch { throw new Error('Balasan server tidak valid. Pastikan akses Web App “Anyone” dan URL berakhiran /exec.'); }
+  if (!j.ok) throw new Error(j.error || 'Permintaan ditolak server');
+  return j;
+}
+
+/* ----- Folder tujuan & Pengaturan ----- */
+let curDest = '', checked = null;
+function setDest(name) {
+  curDest = name || '';
+  $('#destName').textContent = name || 'belum diatur / tidak dapat diakses';
+  $('#setCur').textContent = name || '-';
+}
+async function loadDest() {
+  if (!urlOk()) { $('#destName').textContent = 'URL Web App belum diatur'; return; }
+  try { setDest((await api({ action: 'info' })).folder?.name); }
+  catch (e) { $('#destName').textContent = 'tidak dapat dimuat'; }
+}
+function setMsg(t, cls) { const m = $('#setMsg'); m.textContent = t; m.className = 'msg ' + (cls || ''); m.hidden = !t; }
+function closeSheet() { $('#sheet').hidden = true; $('#pin').value = ''; $('#fid').value = ''; checked = null; $('#btnSave').disabled = true; setMsg(''); }
+$('#btnSet').onclick = () => { setMsg(''); $('#setCur').textContent = curDest || '-'; $('#sheet').hidden = false; };
+$('#btnSetClose').onclick = closeSheet;
+$('#fid').addEventListener('input', () => { checked = null; $('#btnSave').disabled = true; });
+
+$('#btnCheck').onclick = async () => {
+  if (!urlOk()) return setMsg('URL Web App belum diatur di script.js', 'err');
+  const btn = $('#btnCheck'); btn.disabled = true; setMsg('Memeriksa folder…'); $('#btnSave').disabled = true;
+  try {
+    const j = await api({ action: 'check', pin: $('#pin').value, folderId: $('#fid').value });
+    checked = { input: $('#fid').value, name: j.folder.name, parent: j.folder.parent };
+    setMsg(`Folder valid: ${j.folder.name}${j.folder.parent ? ' (di dalam ' + j.folder.parent + ')' : ''}. Akses tulis tersedia.`, 'ok');
+    $('#btnSave').disabled = false;
+  } catch (e) { checked = null; setMsg(e.message, 'err'); }
+  finally { btn.disabled = false; }
+};
+
+$('#btnSave').onclick = async () => {
+  if (!checked) return;
+  const loc = checked.name + (checked.parent ? ' (di dalam ' + checked.parent + ')' : '');
+  if (!confirm(`Ganti folder tujuan upload?\n\nDari: ${curDest || '-'}\nKe: ${loc}\n\nHanya berlaku untuk upload berikutnya. File lama tidak dipindahkan.`)) return;
+  const btn = $('#btnSave'); btn.disabled = true; setMsg('Menyimpan…');
+  try {
+    const j = await api({ action: 'set', pin: $('#pin').value, folderId: checked.input });
+    setDest(j.folder.name); $('#fid').value = ''; checked = null;
+    setMsg('Folder tujuan diganti ke: ' + j.folder.name, 'ok');
+  } catch (e) { setMsg(e.message, 'err'); btn.disabled = false; }
+};
+loadDest();
