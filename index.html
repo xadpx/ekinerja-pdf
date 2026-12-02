@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b2545">
 <title>E-Kinerja PDF</title>
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <header><div><h1>E-Kinerja PDF</h1><p>Gabungkan laporan dan foto kegiatan menjadi satu PDF</p></div><button id="btnSet" class="gear" aria-label="Pengaturan">⚙</button></header>
@@ -52,10 +52,19 @@
   <p class="hint">Khusus pemilik aplikasi. Folder aktif: <b id="setCur">-</b></p>
   <label for="pin">PIN pemilik</label>
   <input type="password" id="pin" class="txt" autocomplete="off">
-  <label for="fid">Folder ID Google Drive baru</label>
-  <input type="text" id="fid" class="txt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ID atau tautan folder">
+  <button class="btn" id="btnList">MUAT DAFTAR FOLDER</button>
+  <div id="pickBox" hidden>
+    <label for="selYear">Tahun</label>
+    <select id="selYear" class="txt"></select>
+    <label for="selFolder">Folder triwulan</label>
+    <select id="selFolder" class="txt"></select>
+  </div>
+  <details class="manual"><summary>Atau isi Folder ID manual</summary>
+    <label for="fid">Folder ID Google Drive</label>
+    <input type="text" id="fid" class="txt" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ID atau tautan folder">
+    <button class="btn" id="btnCheck">PERIKSA FOLDER</button>
+  </details>
   <div id="setMsg" class="msg" hidden></div>
-  <button class="btn" id="btnCheck">PERIKSA FOLDER</button>
   <button class="btn primary" id="btnSaveFolder" disabled>SIMPAN FOLDER TUJUAN</button>
   <button class="btn ghost" id="btnSetClose">TUTUP</button>
 </div></div>
@@ -63,6 +72,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/heic2any/0.0.4/heic2any.min.js"></script>
-<script src="script.js?v=10"></script>
+<script src="script.js?v=11"></script>
 </body>
 </html>
