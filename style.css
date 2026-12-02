@@ -45,3 +45,6 @@ li.bad{border-color:var(--err);background:#fdecea}
 .ver{text-align:center;font-size:12px;color:#8a97ab;margin:6px 0 20px}
 .tag{margin-top:6px;border:1px solid var(--line);background:#fff;color:#5b6b82;border-radius:16px;padding:6px 12px;font-size:12px;font-weight:600;min-height:36px}
 .tag.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+select.txt{background:#fff;appearance:auto}
+details.manual{margin:4px 0 12px}
+details.manual summary{cursor:pointer;color:var(--navy);font-weight:600;font-size:14px;padding:8px 0}
