@@ -12,9 +12,9 @@ const CONFIG = {
 
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const $ = s => document.querySelector(s);
-const APP_VERSION = '11';
+const APP_VERSION = '12';
 { const v = document.getElementById('ver'); if (v) v.textContent = APP_VERSION; }
-const REQUIRED = ['date','fname','btnAdd','btnDoc','inDoc','btnList','pickBox','selYear','selFolder','inFiles','list','empty','btnMerge','prog','bar','progTxt','msg','stepEdit','stepDone','rName','rInfo','preview','upStatus','btnUp','btnSavePdf','btnNew','destName','btnSet','sheet','setCur','pin','fid','setMsg','btnCheck','btnSaveFolder','btnSetClose'];
+const REQUIRED = ['date','fname','btnAdd','btnDoc','inDoc','btnList','pickBox','selYear','selTW','selMonth','inFiles','list','empty','btnMerge','prog','bar','progTxt','msg','stepEdit','stepDone','rName','rInfo','preview','upStatus','btnUp','btnSavePdf','btnNew','destName','btnSet','sheet','setCur','pin','fid','setMsg','btnCheck','btnSaveFolder','btnSetClose'];
 const missing = REQUIRED.filter(id => !document.getElementById(id));
 if (missing.length) {
   document.body.insertAdjacentHTML('afterbegin', '<div style="background:#b3261e;color:#fff;padding:12px 16px;font-size:14px">index.html tidak cocok dengan script.js (elemen hilang: ' + missing.join(', ') + '). Unggah ulang index.html terbaru ke GitHub, lalu muat ulang halaman.</div>');
@@ -322,14 +322,14 @@ function setDest(name) {
 }
 async function loadDest() {
   if (!urlOk()) { $('#destName').textContent = 'URL Web App belum diatur'; return; }
-  try { setDest((await api({ action: 'info' }, 20000)).folder?.name); }
+  try { { const f = (await api({ action: 'info' }, 20000)).folder; setDest(f && (f.label || f.name)); } }
   catch (e) { $('#destName').textContent = 'tidak dapat dimuat'; }
 }
 function setMsg(t, cls) { const m = $('#setMsg'); m.textContent = t; m.className = 'msg ' + (cls || ''); m.hidden = !t; }
 function closeSheet() { $('#pickBox').hidden = true; folderTree = []; $('#sheet').hidden = true; $('#pin').value = ''; $('#fid').value = ''; checked = null; $('#btnSaveFolder').disabled = true; setMsg(''); }
 $('#btnSet').onclick = () => { setMsg(''); $('#setCur').textContent = curDest || '-'; $('#sheet').hidden = false; };
 $('#btnSetClose').onclick = closeSheet;
-$('#fid').addEventListener('input', () => { $('#selFolder').value = ''; checked = null; $('#btnSaveFolder').disabled = true; $('#btnSaveFolder').textContent = 'SIMPAN FOLDER TUJUAN'; });
+$('#fid').addEventListener('input', () => { $('#selMonth').value = ''; checked = null; $('#btnSaveFolder').disabled = true; $('#btnSaveFolder').textContent = 'SIMPAN FOLDER TUJUAN'; });
 
 $('#btnCheck').onclick = async () => {
   if (!urlOk()) return setMsg('URL Web App belum diatur di script.js', 'err');
@@ -350,37 +350,55 @@ $('#btnSaveFolder').onclick = async () => {
   const btn = $('#btnSaveFolder'); btn.disabled = true; setMsg('Menyimpan…');
   try {
     const j = await api({ action: 'set', pin: $('#pin').value, folderId: checked.input });
-    setDest(j.folder.name); $('#fid').value = ''; checked = null;
-    if (folderTree.length) { activeFolderId = j.folder.id || ''; fillFolders(); }
-    setMsg('Folder tujuan diganti ke: ' + j.folder.name, 'ok'); btn.textContent = 'TERSIMPAN ✓';
+    setDest(j.folder.label || j.folder.name); $('#fid').value = ''; checked = null;
+    if (folderTree.length) { activeFolderId = j.folder.id || ''; fillYears(); }
+    setMsg('Folder tujuan diganti ke: ' + (j.folder.label || j.folder.name), 'ok'); btn.textContent = 'TERSIMPAN ✓';
   } catch (e) { setMsg(e.message, 'err'); btn.disabled = false; }
 };
 
-/* ----- Pilih folder dari daftar (E-Kinerja > Tahun > Triwulan) ----- */
+/* ----- Pilih folder dari daftar (E-Kinerja > Tahun > Triwulan > Bulan) ----- */
 function opt(v, t) { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; }
+function resetSave() { checked = null; $('#btnSaveFolder').disabled = true; $('#btnSaveFolder').textContent = 'SIMPAN FOLDER TUJUAN'; }
+function findActive() { // [indeks tahun, indeks triwulan] yang memuat folder aktif
+  for (let i = 0; i < folderTree.length; i++)
+    for (let j = 0; j < folderTree[i].folders.length; j++) {
+      const t = folderTree[i].folders[j];
+      if (t.id === activeFolderId || t.folders.some(m => m.id === activeFolderId)) return [i, j];
+    }
+  return null;
+}
 function fillYears() {
   const sy = $('#selYear'); sy.innerHTML = '';
   folderTree.forEach((y, i) => sy.appendChild(opt(i, y.name)));
-  let sel = folderTree.findIndex(y => y.folders.some(f => f.id === activeFolderId)); // tahun folder aktif
-  if (sel < 0) sel = Math.max(0, folderTree.findIndex(y => y.name.indexOf(String(new Date().getFullYear())) >= 0));
-  sy.value = String(sel);
-  fillFolders();
+  const a = findActive();
+  const yi = a ? a[0] : Math.max(0, folderTree.findIndex(y => y.name.indexOf(String(new Date().getFullYear())) >= 0));
+  sy.value = String(yi); fillTW(a ? a[1] : -1);
 }
-function fillFolders() {
-  const y = folderTree[+$('#selYear').value], sf = $('#selFolder'); sf.innerHTML = '';
-  sf.appendChild(opt('', '— pilih folder —'));
-  (y ? y.folders : []).forEach(f => sf.appendChild(opt(f.id, f.name + (f.id === activeFolderId ? ' (aktif)' : ''))));
-  checked = null; $('#btnSaveFolder').disabled = true; $('#btnSaveFolder').textContent = 'SIMPAN FOLDER TUJUAN';
+function fillTW(sel) {
+  const y = folderTree[+$('#selYear').value], st = $('#selTW'); st.innerHTML = '';
+  st.appendChild(opt('', '— pilih triwulan —'));
+  (y ? y.folders : []).forEach((t, j) => st.appendChild(opt(j, t.name)));
+  if (sel >= 0) st.value = String(sel);
+  fillMonths();
 }
-$('#selYear').onchange = () => { setMsg(''); fillFolders(); };
-$('#selFolder').onchange = () => {
-  const id = $('#selFolder').value, y = folderTree[+$('#selYear').value], btn = $('#btnSaveFolder');
+function fillMonths() {
+  const y = folderTree[+$('#selYear').value], ti = $('#selTW').value, sm = $('#selMonth'); sm.innerHTML = '';
+  const t = y && ti !== '' ? y.folders[+ti] : null;
+  sm.appendChild(opt('', '— pilih bulan —'));
+  (t ? t.folders : []).forEach(m => sm.appendChild(opt(m.id, m.name + (m.id === activeFolderId ? ' (aktif)' : ''))));
+  resetSave();
+  if (t && !t.folders.length) setMsg('Folder triwulan ini belum punya folder bulan.', 'err');
+}
+$('#selYear').onchange = () => { setMsg(''); fillTW(-1); };
+$('#selTW').onchange = () => { setMsg(''); fillMonths(); };
+$('#selMonth').onchange = () => {
+  const id = $('#selMonth').value, btn = $('#btnSaveFolder');
   btn.textContent = 'SIMPAN FOLDER TUJUAN';
-  if (!id) { checked = null; btn.disabled = true; return setMsg(''); }
-  const f = y.folders.find(x => x.id === id); $('#fid').value = '';
-  checked = { input: id, name: f.name, parent: y.name };
+  if (!id) { resetSave(); return setMsg(''); }
+  const t = folderTree[+$('#selYear').value].folders[+$('#selTW').value], m = t.folders.find(x => x.id === id);
+  $('#fid').value = ''; checked = { input: id, name: m.name, parent: t.name };
   if (id === activeFolderId) { btn.disabled = true; setMsg('Folder ini sudah aktif.'); }
-  else { btn.disabled = false; setMsg(`Terpilih: ${f.name} (di dalam ${y.name}).`, 'ok'); }
+  else { btn.disabled = false; setMsg(`Terpilih: ${m.name} (di dalam ${t.name}).`, 'ok'); }
 };
 $('#btnList').onclick = async () => {
   if (!urlOk()) return setMsg('URL Web App belum diatur di script.js', 'err');
@@ -389,7 +407,7 @@ $('#btnList').onclick = async () => {
     const j = await api({ action: 'list', pin: $('#pin').value }, 60000);
     folderTree = j.years || []; activeFolderId = j.active || ''; fillYears();
     $('#pickBox').hidden = !folderTree.length;
-    setMsg(folderTree.length ? 'Pilih tahun dan folder triwulan.' : 'Tidak ada folder tahun di dalam folder E-Kinerja.', folderTree.length ? '' : 'err');
+    setMsg(folderTree.length ? 'Pilih tahun, triwulan, lalu bulan.' : 'Tidak ada folder tahun di dalam folder E-Kinerja.', folderTree.length ? '' : 'err');
   } catch (e) { setMsg(e.message, 'err'); }
   finally { btn.disabled = false; }
 };
